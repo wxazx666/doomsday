@@ -143,8 +143,6 @@ const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
 const TAU=Math.PI*2;
 function rnd(seed){let a=seed>>>0;return function(){a=(a+0x6D2B79F5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
 function hash3(x,y,z){let h=Math.imul(x|0,374761393)^Math.imul(y|0,668265263)^Math.imul(z|0,1442695041);h=Math.imul(h^(h>>>13),1274126177);return(h^(h>>>16))>>>0;}
-function encU8(u8){let s='';for(let i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s);}
-function decU8(b64){const s=atob(b64);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
 
 const cvs=document.getElementById('c');
 const ctx=cvs.getContext('2d',{alpha:false});
@@ -209,19 +207,19 @@ function rollLoot(kind,R){
 const CNAME={fridge:'冰箱',cabinet:'柜子',drawer:'抽屉',shelf:'货架',med:'医疗柜',crate:'箱子',trunk:'后备箱'};
 const WNAME={clear:'晴',cloud:'多云',rain:'雨',fog:'雾',storm:'暴风雨'};
 
-/* ================= 高对比画风调色板（饥荒风） ================= */
+/* ================= 高对比卡通调色板 ================= */
 const OUTLINE='#1a120c';
 const GROUND={
-  grass:['#2b5626','#2f5e29'],
-  forest:['#25451f','#294c23'],
-  road:['#353840','#3a3d46'],
-  side:['#9a988c','#a5a397'],
-  park:['#3a3d44','#40434a'],
-  rubble:['#4d463d','#554d43'],
-  dirt:['#5c4a32','#635038'],
-  floorWood:['#8a5a32','#93633a'],
-  floorTile:['#9aa3a7','#a4adb1'],
-  floorConcrete:['#7c8087','#84888f']
+  grass:['#2b5626','#2e5928','#295326'],
+  forest:['#24441f','#274923','#213f1c'],
+  road:['#34373e','#383b43','#303339'],
+  side:['#99978b','#a3a195','#8f8e82'],
+  park:['#3a3d44','#3e4148','#363940'],
+  rubble:['#4d463d','#554d43','#463f36'],
+  dirt:['#5c4a32','#635038','#55452d'],
+  floorWood:['#8a5a32','#93633a','#81522d'],
+  floorTile:['#9aa3a7','#a4adb1','#91999d'],
+  floorConcrete:['#7c8087','#84888f','#74787f']
 };
 const WALLPAL={
   house:['#e8b768','#b2813f','#7a5527'],
@@ -255,14 +253,14 @@ const CC={
 };
 function groundCol(t,h,k){
   switch(t){
-    case T.GRASS:return GROUND.grass[h&1];
-    case T.FOREST:return GROUND.forest[h&1];
-    case T.ROAD:return GROUND.road[h&1];
-    case T.SIDE:return GROUND.side[h&1];
-    case T.PARK:return GROUND.park[h&1];
-    case T.RUBBLE:return GROUND.rubble[h&1];
-    case T.DIRT:return GROUND.dirt[h&1];
-    case T.FLOOR:return k==='house'?GROUND.floorWood[h&1]:(k==='ware'?GROUND.floorConcrete[h&1]:GROUND.floorTile[h&1]);
+    case T.GRASS:return GROUND.grass[h%3];
+    case T.FOREST:return GROUND.forest[h%3];
+    case T.ROAD:return GROUND.road[h%3];
+    case T.SIDE:return GROUND.side[h%3];
+    case T.PARK:return GROUND.park[h%3];
+    case T.RUBBLE:return GROUND.rubble[h%3];
+    case T.DIRT:return GROUND.dirt[h%3];
+    case T.FLOOR:return k==='house'?GROUND.floorWood[h%3]:(k==='ware'?GROUND.floorConcrete[h%3]:GROUND.floorTile[h%3]);
     default:return GROUND.floorWood[0];
   }
 }
@@ -275,8 +273,7 @@ const P={x:16.5,y:2.5,fx:0.7,fy:0.7,hp:100,hunger:100,thirst:100,stam:100,fatigu
   dead:false,anim:0,atkT:0,cd:0,sprintHeld:false,sprinting:false,moving:false,ix:0,iy:0,
   search:null,searchNoise:0,noiseT:0,atkHeld:false};
 const M={visited:new Set(),cont:{},barr:{},door:{},built:{},killed:{}};
-const FO={explored:new Map()};
-let VIS=new Map(),visTimer=0,roofState={};
+let roofState={};
 const Z=[];let zid=1;
 let blocks=new Map(),spawnedBlocks=new Set();
 let started=false,uiOpen=false,paused=false;
@@ -352,7 +349,7 @@ function genBlock(bx,by){
         if(y!==gy&&y!==gy+1)b.tiles[y*32+px]=T.WALL;
       }
     }
-    const bd={x0:lx,y0:ly,w:w,h:h,kind:kind,name:name};
+    const bd={x0:lx,y0:ly,w:w,h:h,kind:kind,name:name,doorX:doorX,doorY:doorY};
     bd.id=bx+','+by+'#'+b.buildings.length;
     b.buildings.push(bd);
     return bd;
@@ -420,6 +417,16 @@ function genBlock(bx,by){
       if(R()<.6)addCar(4+Math.floor(R()*27),Math.floor(R()*2));
     }
   }
+  // 门口清障：门格与门外一格不能被树/车/容器挡住
+  for(const bd of b.buildings){
+    b.blocked[bd.doorY*32+bd.doorX]=0;
+    const ox=bd.doorX,oy=bd.doorY+1;
+    if(ox>=0&&ox<32&&oy>=0&&oy<32){
+      b.blocked[oy*32+ox]=0;
+      for(let i=b.objs.length-1;i>=0;i--){const o=b.objs[i];if(o.x===bx*32+ox&&o.y===by*32+oy)b.objs.splice(i,1);}
+      for(let i=b.containers.length-1;i>=0;i--){const c=b.containers[i];if(c.x===bx*32+ox&&c.y===by*32+oy)b.containers.splice(i,1);}
+    }
+  }
   for(const c of b.containers){const st=M.cont[c.id];if(st)c.loot=st.loot;}
   return b;
 }
@@ -463,52 +470,6 @@ function emitNoise(x,y,r){
     if(z.st==='chase'||z.st==='stagger')continue;
     if(Math.hypot(z.x-x,z.y-y)<r){z.st='search';z.tx=x;z.ty=y;z.t=6;}
   }
-}
-
-/* ================= 战争迷雾 / 视野 ================= */
-function visibleTile(x1,y1,tx,ty){
-  const dx=tx+0.5-x1,dy=ty+0.5-y1,d=Math.hypot(dx,dy);
-  const steps=Math.ceil(d*3);
-  for(let i=1;i<steps;i++){
-    const t=i/steps;
-    const sx=Math.floor(x1+dx*t),sy=Math.floor(y1+dy*t);
-    if(sx===tx&&sy===ty)break;
-    const b=blockAt(sx,sy),tt=b.tiles[(sy&31)*32+(sx&31)];
-    if(tt===T.WALL||tt===T.WIN)return false;
-  }
-  return true;
-}
-function computeVisibility(){
-  const nv=new Map();
-  const nf=nightFactor();
-  const R=8.5-nf*3.0;
-  const R2=R*R;
-  const cx0=Math.floor(P.x-R),cx1=Math.ceil(P.x+R),cy0=Math.floor(P.y-R),cy1=Math.ceil(P.y+R);
-  for(let ty=cy0;ty<=cy1;ty++)for(let tx=cx0;tx<=cx1;tx++){
-    const dx=tx+0.5-P.x,dy=ty+0.5-P.y;
-    if(dx*dx+dy*dy>R2)continue;
-    if(!visibleTile(P.x,P.y,tx,ty))continue;
-    const k=(tx>>5)+','+(ty>>5);
-    let v=nv.get(k);if(!v){v=new Uint8Array(1024);nv.set(k,v);}
-    v[(ty&31)*32+(tx&31)]=1;
-    let e=FO.explored.get(k);if(!e){e=new Uint8Array(1024);FO.explored.set(k,e);}
-    e[(ty&31)*32+(tx&31)]=1;
-  }
-  VIS=nv;
-}
-function visState(tx,ty){
-  const k=(tx>>5)+','+(ty>>5);
-  const v=VIS.get(k);
-  if(v&&v[(ty&31)*32+(tx&31)])return 2;
-  const e=FO.explored.get(k);
-  if(e&&e[(ty&31)*32+(tx&31)])return 1;
-  return 0;
-}
-function updateVisibility(dt){
-  visTimer-=dt;
-  if(visTimer>0)return;
-  visTimer=0.12;
-  computeVisibility();
 }
 
 /* ================= 僵尸 ================= */
@@ -917,7 +878,6 @@ function update(dt){
   updateWeather(dt);
   readInput();
   updatePlayer(dt);
-  updateVisibility(dt);
   if(!P.dead)updateZombies(dt);
   updateBlocks(dt);
   saveT+=dt;
@@ -970,18 +930,12 @@ function idbPutSlot(v){
     tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);
   }));
 }
-function serializeExplored(){
-  const o={};
-  for(const e of FO.explored)o[e[0]]=encU8(e[1]);
-  return o;
-}
 function snapshot(){
   return {
-    v:2,seed:G.seed,time:G.time,day:G.day,weather:G.weather,weatherT:G.weatherT,
+    v:3,seed:G.seed,time:G.time,day:G.day,weather:G.weather,weatherT:G.weatherT,
     p:{x:P.x,y:P.y,fx:P.fx,fy:P.fy,hp:P.hp,hunger:P.hunger,thirst:P.thirst,stam:P.stam,fatigue:P.fatigue,temp:P.temp,infected:P.infected,bleed:P.bleed},
     inv:P.inv,equip:P.equip,xp:P.xp,cap:P.cap,
     visited:Array.from(M.visited).slice(-2000),
-    explored:serializeExplored(),
     cont:M.cont,barr:M.barr,door:M.door,built:M.built,killed:M.killed,
     z:Z.map(z=>({x:+z.x.toFixed(2),y:+z.y.toFixed(2),hp:z.hp,maxhp:z.maxhp,spd:z.spd})),
     ts:Date.now()
@@ -996,8 +950,6 @@ function applySnapshot(s){
     anim:0,atkT:0,cd:0,search:null,searchNoise:0,noiseT:0,sprintHeld:false,sprinting:false,atkHeld:false});
   P.cap=s.cap||12;
   M.visited=new Set(s.visited||[]);M.cont=s.cont||{};M.barr=s.barr||{};M.door=s.door||{};M.built=s.built||{};M.killed=s.killed||{};
-  FO.explored=new Map();
-  if(s.explored){for(const k in s.explored){try{FO.explored.set(k,decU8(s.explored[k]));}catch(e){}}}
   blocks=new Map();spawnedBlocks=new Set();Z.length=0;roofState={};
   if(s.z)for(const zz of s.z){
     const z=Object.assign({},zz);
@@ -1005,8 +957,7 @@ function applySnapshot(s){
     Z.push(z);
   }
   for(const z of Z)spawnedBlocks.add((z.x>>5)+','+(z.y>>5));
-  viewX=(P.x-P.y)*32;viewY=(P.x+P.y)*16;blockTimer=0;saveT=0;visTimer=0;
-  computeVisibility();
+  viewX=(P.x-P.y)*32;viewY=(P.x+P.y)*16;blockTimer=0;saveT=0;
 }
 async function saveGame(auto){
   if(!started||P.dead)return;
@@ -1055,10 +1006,8 @@ function newGame(){
     xp:{carpentry:0,cooking:0,looting:0,combat:0,medical:0,farming:0,repair:0,driving:0},
     dead:false,anim:0,atkT:0,cd:0,sprintHeld:false,sprinting:false,moving:false,ix:0,iy:0,search:null,searchNoise:0,noiseT:0,atkHeld:false});
   M.visited=new Set();M.cont={};M.barr={};M.door={};M.built={};M.killed={};
-  FO.explored=new Map();
-  blocks=new Map();spawnedBlocks=new Set();Z.length=0;roofState={};VIS=new Map();visTimer=0;
+  blocks=new Map();spawnedBlocks=new Set();Z.length=0;roofState={};
   viewX=(P.x-P.y)*32;viewY=(P.x+P.y)*16;
-  computeVisibility();
   started=true;uiOpen=false;paused=false;
   hidePanels();
   updateHUD();
@@ -1144,7 +1093,7 @@ function renderMenu(){
     '<div>木工 '+lv('carpentry')+' · 战斗 '+lv('combat')+' · 搜刮 '+lv('looting')+' · 医疗 '+lv('medical')+'</div>';
 }
 
-/* ================= 绘制：饥荒风 2.5D 渲染层 ================= */
+/* ================= 绘制：高对比卡通 2.5D ================= */
 function poly(pts,fill,stroke,lw){
   ctx.beginPath();
   ctx.moveTo(pts[0][0],pts[0][1]);
@@ -1166,13 +1115,10 @@ function drawWall(tx,ty,t,kind){
   const X=(tx-ty)*32,Y=(tx+ty)*16,HH=30;
   const pal=WALLPAL[kind]||WALLPAL.house;
   ctx.lineJoin='round';ctx.lineWidth=2.2;ctx.strokeStyle=OUTLINE;
-  // 左面（受光）
   ctx.fillStyle=pal[1];
   ctx.beginPath();ctx.moveTo(X-32,Y);ctx.lineTo(X,Y+16);ctx.lineTo(X,Y+16-HH);ctx.lineTo(X-32,Y-HH);ctx.closePath();ctx.fill();ctx.stroke();
-  // 右面（背光）
   ctx.fillStyle=pal[2];
   ctx.beginPath();ctx.moveTo(X,Y+16);ctx.lineTo(X+32,Y);ctx.lineTo(X+32,Y-HH);ctx.lineTo(X,Y+16-HH);ctx.closePath();ctx.fill();ctx.stroke();
-  // 砖缝
   ctx.lineWidth=1.2;ctx.strokeStyle='rgba(0,0,0,.35)';
   ctx.beginPath();
   for(let i=1;i<=2;i++){
@@ -1186,14 +1132,11 @@ function drawWall(tx,ty,t,kind){
   ctx.moveTo(X-16,Y+8-HH*0.33);ctx.lineTo(X-16,Y+8-HH*0.66);
   ctx.moveTo(X+16,Y-8-HH*0.33);ctx.lineTo(X+16,Y-8-HH*0.66);
   ctx.stroke();
-  // 顶面
   ctx.lineWidth=2.2;ctx.strokeStyle=OUTLINE;
   ctx.fillStyle=pal[0];
   ctx.beginPath();ctx.moveTo(X,Y-16-HH);ctx.lineTo(X+32,Y-HH);ctx.lineTo(X,Y+16-HH);ctx.lineTo(X-32,Y-HH);ctx.closePath();ctx.fill();ctx.stroke();
-  // 顶部高光
   ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=2;
   ctx.beginPath();ctx.moveTo(X-28,Y-HH-1);ctx.lineTo(X,Y-16-HH+2);ctx.lineTo(X+28,Y-HH-1);ctx.stroke();
-  // 底部投影
   ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=4;
   ctx.beginPath();ctx.moveTo(X-32,Y);ctx.lineTo(X,Y+16);ctx.lineTo(X+32,Y);ctx.stroke();
 
@@ -1213,16 +1156,37 @@ function drawWall(tx,ty,t,kind){
       ctx.beginPath();ctx.moveTo(X+4,Y+4);ctx.lineTo(X+24,Y-6);ctx.stroke();
     }
   }else if(t===T.DOOR){
+    // 门画在朝外的左面（门在建筑下边缘 = 玩家从下往上走近）
     const re=!!M.door[tx+','+ty];
-    poly([[X+2,Y+14],[X+30,Y+1],[X+30,Y-24],[X+2,Y-10]],re?'#7a2f1c':'#9a3b22',OUTLINE,2);
-    ctx.fillStyle='#2a150a';
-    ctx.beginPath();ctx.arc(X+24,Y-13,2.3,0,TAU);ctx.fill();
+    const bx0=X-32,by0=Y;
+    const lp=function(u){return [bx0+32*u,by0+16*u];};
+    const a0=lp(0.18),a1=lp(0.82);
+    // 亮色门框
+    poly([[a0[0],a0[1]-HH],[a1[0],a1[1]-HH],[a1[0],a1[1]],[a0[0],a0[1]]],'#ffd24a',OUTLINE,2.4);
+    // 门扇
+    const b0=lp(0.25),b1=lp(0.75),topH=HH-4;
+    poly([[b0[0],b0[1]-topH],[b1[0],b1[1]-topH],[b1[0],b1[1]-1],[b0[0],b0[1]-1]],re?'#8a3b22':'#e0532f',OUTLINE,2);
+    // 门扇玻璃
+    const g0=lp(0.33),g1=lp(0.67);
+    poly([[g0[0],g0[1]-HH*0.62],[g1[0],g1[1]-HH*0.62],[g1[0],g1[1]-HH*0.22],[g0[0],g0[1]-HH*0.22]],'#9adfff',OUTLINE,1.5);
+    // 门把手
+    const hnd=lp(0.7);
+    ctx.fillStyle='#2a1a10';ctx.beginPath();ctx.arc(hnd[0],hnd[1]-HH*0.45,2.6,0,TAU);ctx.fill();
+    ctx.fillStyle='#ffe08a';ctx.beginPath();ctx.arc(hnd[0],hnd[1]-HH*0.45,1.4,0,TAU);ctx.fill();
     if(re){
       ctx.strokeStyle='#e8c46a';ctx.lineWidth=2.5;
-      ctx.beginPath();ctx.moveTo(X+4,Y+4);ctx.lineTo(X+28,Y-8);ctx.stroke();
-      ctx.beginPath();ctx.moveTo(X+4,Y-6);ctx.lineTo(X+28,Y-18);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(a0[0]+2,a0[1]-4);ctx.lineTo(a1[0]-2,a1[1]-4);ctx.stroke();
     }
   }
+}
+function drawDoorMat(bd){
+  const tx=bd.doorX,ty=bd.doorY+1;
+  const X=(tx-ty)*32,Y=(tx+ty)*16;
+  ctx.lineJoin='round';ctx.lineWidth=2;ctx.strokeStyle=OUTLINE;
+  ctx.fillStyle='#f6c84a';
+  ctx.beginPath();ctx.moveTo(X,Y-11);ctx.lineTo(X+24,Y);ctx.lineTo(X,Y+11);ctx.lineTo(X-24,Y);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle='#3a2410';
+  ctx.beginPath();ctx.moveTo(X+16,Y-8);ctx.lineTo(X+1,Y+4);ctx.lineTo(X-4,Y-4);ctx.closePath();ctx.fill();
 }
 function drawRoof(bd){
   const x0=bd.x0,y0=bd.y0,w=bd.w,h=bd.h;
@@ -1231,34 +1195,33 @@ function drawRoof(bd){
   const cx=(x0+w-1-(y0+h-1))*32,cy=(x0+w-1+y0+h-1)*16+16;
   const dx=(x0-(y0+h-1))*32-32,dy=(x0+y0+h-1)*16;
   const H=30;
-  ctx.fillStyle='rgba(0,0,0,.4)';
+  ctx.fillStyle='rgba(0,0,0,.42)';
   ctx.beginPath();ctx.moveTo(ax,ay-H+6);ctx.lineTo(bx,by-H+6);ctx.lineTo(cx,cy-H+6);ctx.lineTo(dx,dy-H+6);ctx.closePath();ctx.fill();
-  const base=ROOFCOL[bd.kind]||'#5a4b6b';
-  ctx.fillStyle=base;
+  ctx.fillStyle=ROOFCOL[bd.kind]||'#5a4b6b';
   ctx.beginPath();ctx.moveTo(ax,ay-H);ctx.lineTo(bx,by-H);ctx.lineTo(cx,cy-H);ctx.lineTo(dx,dy-H);ctx.closePath();ctx.fill();
-  // 上侧受光面（浅色三角）
-  ctx.fillStyle='rgba(255,255,255,.13)';
-  ctx.beginPath();ctx.moveTo(ax,ay-H);ctx.lineTo(bx,by-H);ctx.lineTo((bx+cx)/2,(by+cy)/2-H);ctx.lineTo((ax+dx)/2,(ay+dy)/2-H);ctx.closePath();ctx.fill();
   // 瓦片线
-  ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=1.5;ctx.beginPath();
+  ctx.strokeStyle='rgba(0,0,0,.30)';ctx.lineWidth=1.6;ctx.beginPath();
   for(let i=1;i<5;i++){
     const f=i/5;
     ctx.moveTo(ax+(dx-ax)*f,ay-H+(dy-ay)*f);
     ctx.lineTo(bx+(cx-bx)*f,by-H+(cy-by)*f);
   }
   ctx.stroke();
+  // 中脊分界线
+  ctx.strokeStyle='rgba(0,0,0,.22)';ctx.lineWidth=1.6;ctx.beginPath();
+  ctx.moveTo((ax+bx)/2,(ay+by)/2-H);ctx.lineTo((dx+cx)/2,(dy+cy)/2-H);ctx.stroke();
   // 粗黑描边
   ctx.lineJoin='round';ctx.strokeStyle=OUTLINE;ctx.lineWidth=3;
   ctx.beginPath();ctx.moveTo(ax,ay-H);ctx.lineTo(bx,by-H);ctx.lineTo(cx,cy-H);ctx.lineTo(dx,dy-H);ctx.closePath();ctx.stroke();
   // 高光边
-  ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=2;
+  ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=2.2;
   ctx.beginPath();ctx.moveTo(dx,dy-H);ctx.lineTo(ax,ay-H);ctx.lineTo(bx,by-H);ctx.stroke();
 }
 function drawTree(o){
   const X=(o.x-o.y)*32,Y=(o.x+o.y)*16;
   const r=15+((o.x*13+o.y*7)&7);
   ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(X+4,Y+4,18,8,0,0,TAU);ctx.fill();
-  ctx.lineJoin='round';ctx.lineWidth=2.2;ctx.strokeStyle=OUTLINE;
+  ctx.lineJoin='round';ctx.lineWidth=2.4;ctx.strokeStyle=OUTLINE;
   ctx.fillStyle='#5b3d22';ctx.fillRect(X-4,Y-22,8,24);ctx.strokeRect(X-4,Y-22,8,24);
   const layers=[[X,Y-32,r,'#1f4a23'],[X-5,Y-43,r*0.78,'#2f7a2f'],[X+4,Y-52,r*0.55,'#57a832'],[X-2,Y-55,r*0.3,'#8cc63f']];
   for(const l of layers){
@@ -1267,43 +1230,46 @@ function drawTree(o){
   ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=2;
   ctx.beginPath();ctx.arc(X-8,Y-56,8,Math.PI*1.1,Math.PI*1.55);ctx.stroke();
 }
+function carPts(a,b,n){
+  const P=[];
+  for(let i=0;i<n;i++){
+    const t=i/n*TAU,ct=Math.cos(t),st=Math.sin(t);
+    P.push([a*Math.sign(ct)*Math.pow(Math.abs(ct),0.7), b*Math.sign(st)*Math.pow(Math.abs(st),0.7)]);
+  }
+  return P;
+}
 function drawCar(o){
   const X=(o.x-o.y)*32,Y=(o.x+o.y)*16;
   const pal=CARPAL[o.c%4];
-  const a=0.45,b=0.28,H=16;
-  const ip=(u,v,z)=>[X+(u-v)*32,Y+(u+v)*16-(z||0)];
-  ctx.fillStyle='rgba(0,0,0,.45)';
-  ctx.beginPath();ctx.ellipse(X+2,Y+5,29,13,0,0,TAU);ctx.fill();
-  const a0=ip(-a,-b,0),b0=ip(a,-b,0),c0=ip(a,b,0),d0=ip(-a,b,0);
-  const a1=ip(-a,-b,H),b1=ip(a,-b,H),c1=ip(a,b,H),d1=ip(-a,b,H);
-  ctx.lineJoin='round';ctx.lineWidth=2.5;ctx.strokeStyle=OUTLINE;
-  ctx.fillStyle=pal[1];
-  ctx.beginPath();ctx.moveTo(d1[0],d1[1]);ctx.lineTo(c1[0],c1[1]);ctx.lineTo(c0[0],c0[1]);ctx.lineTo(d0[0],d0[1]);ctx.closePath();ctx.fill();ctx.stroke();
-  ctx.fillStyle=pal[2];
-  ctx.beginPath();ctx.moveTo(b1[0],b1[1]);ctx.lineTo(c1[0],c1[1]);ctx.lineTo(c0[0],c0[1]);ctx.lineTo(b0[0],b0[1]);ctx.closePath();ctx.fill();ctx.stroke();
-  ctx.fillStyle=pal[0];
-  ctx.beginPath();ctx.moveTo(a1[0],a1[1]);ctx.lineTo(b1[0],b1[1]);ctx.lineTo(c1[0],c1[1]);ctx.lineTo(d1[0],d1[1]);ctx.closePath();ctx.fill();ctx.stroke();
-  // 车顶高光
-  const h1=ip(-a*0.5,-b*0.55,H+0.5),h2=ip(a*0.12,-b*0.55,H+0.5),h3=ip(a*0.12,b*0.05,H+0.5),h4=ip(-a*0.5,b*0.05,H+0.5);
-  poly([h1,h2,h3,h4],'rgba(255,255,255,.25)',null,0);
+  const a=0.48,b=0.28,H=15;
+  const S=(u,v,z)=>[X+(u-v)*32,Y+(u+v)*16-(z||0)];
+  ctx.fillStyle='rgba(0,0,0,.5)';
+  ctx.beginPath();ctx.ellipse(X+3,Y+5,30,14,0,0,TAU);ctx.fill();
+  const ring=carPts(a,b,24);
+  const bp=[],tp=[];
+  for(const p of ring){bp.push(S(p[0],p[1],0));tp.push(S(p[0],p[1],H));}
+  // 底盘轮廓（圆润）+ 顶面 = 卡通立体车
+  poly(bp,pal[2],OUTLINE,2.5);
+  poly(tp,pal[0],OUTLINE,2.5);
+  const hi=carPts(a*0.62,b*0.62,20).map(p=>S(p[0],p[1],H+0.5));
+  poly(hi,'rgba(255,255,255,.22)',null,0);
   // 挡风玻璃
-  const g1=ip(0.02,-b*0.8,H+1),g2=ip(0.02,b*0.8,H+1),g3=ip(a*0.62,b*0.8,H+1),g4=ip(a*0.62,-b*0.8,H+1);
-  poly([g1,g2,g3,g4],'#2b3d52',OUTLINE,2);
-  ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2;
-  ctx.beginPath();ctx.moveTo(g1[0]+4,g1[1]+2);ctx.lineTo(g4[0]-4,g4[1]-2);ctx.stroke();
+  poly([S(0.04,-0.18,H+1),S(0.04,0.18,H+1),S(0.30,0.18,H+1),S(0.30,-0.18,H+1)],'#a9e4ff',OUTLINE,2);
+  ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2;ctx.beginPath();
+  const q1=S(0.07,-0.12,H+1),q2=S(0.26,-0.12,H+1);
+  ctx.moveTo(q1[0],q1[1]);ctx.lineTo(q2[0],q2[1]);ctx.stroke();
   // 后窗
-  const r1=ip(-a*0.62,-b*0.65,H+1),r2=ip(-a*0.62,b*0.65,H+1),r3=ip(-a*0.25,b*0.65,H+1),r4=ip(-a*0.25,-b*0.65,H+1);
-  poly([r1,r2,r3,r4],'#2b3d52',OUTLINE,2);
+  poly([S(-0.30,-0.16,H+1),S(-0.30,0.16,H+1),S(-0.10,0.16,H+1),S(-0.10,-0.16,H+1)],'#a9e4ff',OUTLINE,1.5);
   // 车灯
   ctx.fillStyle='#ffe66d';ctx.strokeStyle=OUTLINE;ctx.lineWidth=1.5;
-  let l=ip(a*0.92,-b*0.52,H);ctx.beginPath();ctx.arc(l[0],l[1],2.6,0,TAU);ctx.fill();ctx.stroke();
-  l=ip(a*0.92,b*0.52,H);ctx.beginPath();ctx.arc(l[0],l[1],2.6,0,TAU);ctx.fill();ctx.stroke();
+  let l=S(0.43,-0.16,H);ctx.beginPath();ctx.arc(l[0],l[1],3,0,TAU);ctx.fill();ctx.stroke();
+  l=S(0.43,0.16,H);ctx.beginPath();ctx.arc(l[0],l[1],3,0,TAU);ctx.fill();ctx.stroke();
   // 轮胎
-  ctx.fillStyle='#0d0f11';
-  let w=ip(-0.22,b,0);ctx.beginPath();ctx.ellipse(w[0],w[1],5.5,4.5,0,0,TAU);ctx.fill();
-  w=ip(0.22,b,0);ctx.beginPath();ctx.ellipse(w[0],w[1],5.5,4.5,0,0,TAU);ctx.fill();
-  w=ip(a,-0.12,0);ctx.beginPath();ctx.ellipse(w[0],w[1],5,4.5,0,0,TAU);ctx.fill();
-  w=ip(a,0.12,0);ctx.beginPath();ctx.ellipse(w[0],w[1],5,4.5,0,0,TAU);ctx.fill();
+  ctx.fillStyle='#0f1113';
+  let w=S(-0.24,b,0);ctx.beginPath();ctx.ellipse(w[0],w[1],5.5,4.5,0,0,TAU);ctx.fill();
+  w=S(0.24,b,0);ctx.beginPath();ctx.ellipse(w[0],w[1],5.5,4.5,0,0,TAU);ctx.fill();
+  w=S(a,-0.13,0);ctx.beginPath();ctx.ellipse(w[0],w[1],5,4.5,0,0,TAU);ctx.fill();
+  w=S(a,0.13,0);ctx.beginPath();ctx.ellipse(w[0],w[1],5,4.5,0,0,TAU);ctx.fill();
 }
 function drawCont(c){
   const X=(c.x-c.y)*32,Y=(c.x+c.y)*16;
@@ -1321,46 +1287,57 @@ function drawBuilt(o){
   else if(o.k==='box')isobox(X,Y,16,9,18,'#e0b850','#a07a24','#6b5010');
   else if(o.k==='bench')isobox(X,Y,18,10,14,'#b9a36a','#806c3c','#554620');
 }
+function lineLimb(x1,y1,x2,y2,col,w){
+  ctx.lineCap='round';
+  ctx.strokeStyle=OUTLINE;ctx.lineWidth=w+3;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  ctx.strokeStyle=col;ctx.lineWidth=w;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+}
 function drawHuman(x,y,fx,fy,anim,moving,atk,skin,shirt,pants,hair,eye){
   const X=(x-y)*32,Y=(x+y)*16;
   const fsx=(fx-fy)*32,fsy=(fx+fy)*16,fl=Math.hypot(fsx,fsy)||1;
   const nx=fsx/fl,ny=fsy/fl;
-  ctx.fillStyle='rgba(0,0,0,.42)';
-  ctx.beginPath();ctx.ellipse(X+2,Y+4,15,7,0,0,TAU);ctx.fill();
-  const sw=moving?Math.sin(anim)*5:0;
-  const bob=moving?Math.abs(Math.sin(anim))*1.6:Math.sin(anim*0.9)*0.7;
-  ctx.lineJoin='round';ctx.lineWidth=2.2;ctx.strokeStyle=OUTLINE;
-  // 腿
-  ctx.fillStyle=pants;
-  ctx.fillRect(X-7,Y-15+sw*0.35,6,15);ctx.strokeRect(X-7,Y-15+sw*0.35,6,15);
-  ctx.fillRect(X+1,Y-15-sw*0.35,6,15);ctx.strokeRect(X+1,Y-15-sw*0.35,6,15);
-  // 身体
-  ctx.fillStyle=shirt;
-  ctx.fillRect(X-9,Y-31-bob,18,17);ctx.strokeRect(X-9,Y-31-bob,18,17);
-  ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(X+3,Y-31-bob,6,17);
-  ctx.fillStyle='rgba(255,255,255,.28)';ctx.fillRect(X-9,Y-31-bob,18,2.5);
-  ctx.fillStyle='#ffd94a';ctx.fillRect(X-9,Y-28-bob,18,2);
+  ctx.fillStyle='rgba(0,0,0,.45)';
+  ctx.beginPath();ctx.ellipse(X+2,Y+5,16,7,0,0,TAU);ctx.fill();
+  const sw=moving?Math.sin(anim)*6:0;
+  const bob=moving?Math.abs(Math.sin(anim))*1.8:Math.sin(anim*0.9)*0.8;
+  // 腿（圆头线段）
+  lineLimb(X-4,Y-17,X-4+sw,Y-2,pants,5);
+  lineLimb(X+4,Y-17,X+4-sw,Y-2,pants,5);
+  // 身体（椭圆）
+  ctx.beginPath();ctx.ellipse(X,Y-26-bob,11,12,0,0,TAU);
+  ctx.fillStyle=shirt;ctx.fill();
+  ctx.lineWidth=2.4;ctx.strokeStyle=OUTLINE;ctx.stroke();
+  ctx.fillStyle='rgba(0,0,0,.25)';
+  ctx.beginPath();ctx.ellipse(X+4,Y-26-bob,5,11,0,0,TAU);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.28)';
+  ctx.beginPath();ctx.ellipse(X-4,Y-31-bob,4,5,0,0,TAU);ctx.fill();
+  ctx.fillStyle='#ffd94a';ctx.fillRect(X-9,Y-29-bob,18,2.5);
   // 手臂
-  ctx.fillStyle=skin;
   if(atk>0){
-    ctx.fillRect(X+nx*8-3,Y-26-bob+ny*4,4,11);ctx.strokeRect(X+nx*8-3,Y-26-bob+ny*4,4,11);
+    lineLimb(X+nx*5,Y-24-bob,X+nx*15,Y-26-bob+ny*8,skin,4.5);
   }else{
-    ctx.fillRect(X-13,Y-29-bob,4,11);ctx.strokeRect(X-13,Y-29-bob,4,11);
-    ctx.fillRect(X+9,Y-29-bob,4,11);ctx.strokeRect(X+9,Y-29-bob,4,11);
+    lineLimb(X-9,Y-28-bob,X-12,Y-17-bob+sw*0.2,skin,4.5);
+    lineLimb(X+9,Y-28-bob,X+12,Y-17-bob-sw*0.2,skin,4.5);
   }
   // 大脑袋
-  const hx=X+nx*3,hy=Y-42-bob+ny*2;
-  ctx.fillStyle=skin;ctx.beginPath();ctx.arc(hx,hy,10.5,0,TAU);ctx.fill();ctx.stroke();
-  ctx.fillStyle=hair;ctx.beginPath();ctx.arc(hx,hy-1.5,10.8,Math.PI,TAU);ctx.fill();ctx.stroke();
+  const hx=X+nx*3,hy=Y-44-bob+ny*2;
+  ctx.beginPath();ctx.arc(hx,hy,12,0,TAU);ctx.fillStyle=skin;ctx.fill();
+  ctx.lineWidth=2.4;ctx.strokeStyle=OUTLINE;ctx.stroke();
+  ctx.beginPath();ctx.arc(hx,hy-1.5,12.4,Math.PI,TAU);ctx.fillStyle=hair;ctx.fill();ctx.stroke();
   if(ny>-0.3){
     ctx.fillStyle=eye||'#16120e';
-    ctx.beginPath();ctx.arc(hx-3.8+nx*2,hy+1.5,1.8,0,TAU);ctx.arc(hx+3.8+nx*2,hy+1.5,1.8,0,TAU);ctx.fill();
+    ctx.beginPath();ctx.arc(hx-4+nx*2,hy+2,2,0,TAU);ctx.arc(hx+4+nx*2,hy+2,2,0,TAU);ctx.fill();
   }
 }
 function drawZombie(z){
   drawHuman(z.x,z.y,z.face.x,z.face.y,z.anim,true,0,'#9dbb63','#5a3a2c','#2e2c33','#1f1d1a','#e03a2a');
   const X=(z.x-z.y)*32,Y=(z.x+z.y)*16;
-  if(z.hp<z.maxhp){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(X-12,Y-62,24,4);ctx.fillStyle='#c04a3a';ctx.fillRect(X-12,Y-62,24*Math.max(0,z.hp/z.maxhp),4);}
+  // 破衣补丁
+  ctx.fillStyle='rgba(20,12,10,.55)';
+  ctx.beginPath();ctx.moveTo(X-1,Y-32);ctx.lineTo(X+6,Y-28);ctx.lineTo(X-1,Y-24);ctx.closePath();ctx.fill();
+  if(z.hp<z.maxhp){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(X-12,Y-64,24,4);ctx.fillStyle='#c04a3a';ctx.fillRect(X-12,Y-64,24*Math.max(0,z.hp/z.maxhp),4);}
   if(z.flash>0){ctx.fillStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.arc(X,Y-30,16,0,TAU);ctx.fill();}
 }
 function drawPlayer(){
@@ -1389,15 +1366,6 @@ function roofHiddenFor(bd){
   roofState[bd.id]=s;
   return !!s;
 }
-function fillDiamondList(arr,color){
-  if(!arr.length)return;
-  ctx.fillStyle=color;ctx.beginPath();
-  for(let i=0;i<arr.length;i+=2){
-    const X=arr[i],Y=arr[i+1];
-    ctx.moveTo(X,Y-16.5);ctx.lineTo(X+32.5,Y);ctx.lineTo(X,Y+16.5);ctx.lineTo(X-32.5,Y);
-  }
-  ctx.fill();
-}
 function drawWorld(){
   const hw=W/(2*SCALE)+40,hh=H/(2*SCALE)+30;
   let tminx=1e9,tmaxx=-1e9,tminy=1e9,tmaxy=-1e9;
@@ -1409,15 +1377,12 @@ function drawWorld(){
   tminx=Math.floor(tminx)-1;tmaxx=Math.ceil(tmaxx)+1;tminy=Math.floor(tminy)-1;tmaxy=Math.ceil(tmaxy)+1;
 
   const batches=new Map(),items=[];
-  const dim=[],fogA=[],fogB=[];
-  const patchA=[],patchB=[],blades=[],seams=[],cracks=[],curb=[],plank=[],tileline=[];
+  const blades=[],seams=[],cracks=[],curb=[],plank=[],tileline=[];
 
   for(let ty=tminy;ty<=tmaxy;ty++){
     for(let tx=tminx;tx<=tmaxx;tx++){
       const X=(tx-ty)*32,Y=(tx+ty)*16;
       if(X<viewX-hw-32||X>viewX+hw+32||Y<viewY-hh-30||Y>viewY+hh+30)continue;
-      const st=visState(tx,ty);
-      if(st===0){((tx+ty)&1?fogB:fogA).push(X,Y);continue;}
       const b=blockAt(tx,ty);
       const t=b.tiles[(ty&31)*32+(tx&31)];
       let kind='';
@@ -1428,23 +1393,21 @@ function drawWorld(){
       const col=groundCol(t,hv,kind);
       let arr=batches.get(col);if(!arr){arr=[];batches.set(col,arr);}
       arr.push(X,Y);
-      if(st===1)dim.push(X,Y);
-      if(st===2){
-        if(t===T.GRASS){
-          if((hv&7)===0){const ox=((hv>>4)&15)-8,oy=((hv>>8)&15)-8;(((hv>>12)&1)?patchB:patchA).push(X+ox,Y+oy);}
-          if((hv&3)===0){const ox=((hv>>5)&7)-3,oy=((hv>>2)&7)-2;blades.push(X+ox,Y+oy,X+ox+2,Y+oy-4,X+ox+5,Y+oy+1,X+ox+6,Y+oy-3);}
-        }else if(t===T.ROAD){
-          if((hv&3)===0)seams.push(X-32,Y,X,Y+16);
-          if((hv&31)===0){const ox=((hv>>5)&15)-8,oy=((hv>>9)&7)-4;cracks.push(X+ox-6,Y+oy,X+ox,Y+oy+3,X+ox,Y+oy+3,X+ox+7,Y+oy-1);}
-        }else if(t===T.SIDE){
-          curb.push(X-32,Y,X,Y-16,X,Y-16,X+32,Y);
-        }else if(t===T.FLOOR){
-          if(kind==='house')plank.push(X-32,Y,X+32,Y);
-          else tileline.push(X-32,Y,X+32,Y,X,Y-16,X,Y+16);
-        }
+
+      if(t===T.GRASS){
+        if((hv&3)===0){const ox=((hv>>5)&7)-3,oy=((hv>>2)&7)-2;blades.push(X+ox,Y+oy,X+ox+2,Y+oy-4,X+ox+5,Y+oy+1,X+ox+6,Y+oy-3);}
+        if((hv&15)===0){const ox=((hv>>7)&7)-3,oy=((hv>>12)&7)+2;blades.push(X+ox-4,Y+oy,X+ox-2,Y+oy-5,X+ox+1,Y+oy+2,X+ox+2,Y+oy-4);}
+      }else if(t===T.ROAD){
+        if((hv&3)===0)seams.push(X-32,Y,X,Y+16);
+        if((hv&31)===0){const ox=((hv>>5)&15)-8,oy=((hv>>9)&7)-4;cracks.push(X+ox-6,Y+oy,X+ox,Y+oy+3,X+ox,Y+oy+3,X+ox+7,Y+oy-1);}
+      }else if(t===T.SIDE){
+        curb.push(X-32,Y,X,Y-16,X,Y-16,X+32,Y);
+      }else if(t===T.FLOOR){
+        if(kind==='house')plank.push(X-32,Y,X+32,Y);
+        else tileline.push(X-32,Y,X+32,Y,X,Y-16,X,Y+16);
       }
       if(t===T.WALL||t===T.WIN||t===T.DOOR){
-        items.push({d:tx+ty+0.1,k:'wall',tx:tx,ty:ty,t:t,kind:kind||'house',a:st===1?0.5:1});
+        items.push({d:tx+ty+0.1,k:'wall',tx:tx,ty:ty,t:t,kind:kind||'house'});
       }
     }
   }
@@ -1457,22 +1420,8 @@ function drawWorld(){
     }
     ctx.fill();
   }
-  fillDiamondList(dim,'rgba(8,12,24,.5)');
-  fillDiamondList(fogA,'#1a2028');
-  fillDiamondList(fogB,'#161c24');
-  // 草地亮斑
-  if(patchA.length){
-    ctx.fillStyle='#4d8c2c';ctx.beginPath();
-    for(let i=0;i<patchA.length;i+=2)ctx.ellipse(patchA[i],patchA[i+1],11,6,0,0,TAU);
-    ctx.fill();
-  }
-  if(patchB.length){
-    ctx.fillStyle='#7fae32';ctx.beginPath();
-    for(let i=0;i<patchB.length;i+=2)ctx.ellipse(patchB[i],patchB[i+1],9,5,0,0,TAU);
-    ctx.fill();
-  }
   if(blades.length){
-    ctx.strokeStyle='rgba(170,215,115,.75)';ctx.lineWidth=1.3;ctx.beginPath();
+    ctx.strokeStyle='rgba(175,215,115,.8)';ctx.lineWidth=1.4;ctx.beginPath();
     for(let i=0;i<blades.length;i+=4){ctx.moveTo(blades[i],blades[i+1]);ctx.lineTo(blades[i+2],blades[i+3]);}
     ctx.stroke();
   }
@@ -1508,52 +1457,46 @@ function drawWorld(){
     for(const o of b.objs){
       const X=(o.x-o.y)*32,Y=(o.x+o.y)*16;
       if(X<viewX-hw-40||X>viewX+hw+40||Y<viewY-hh-70||Y>viewY+hh+40)continue;
-      const s=visState(o.x,o.y);if(!s)continue;
-      items.push({d:o.x+o.y,k:o.k,o:o,a:s===1?0.5:1});
+      items.push({d:o.x+o.y,k:o.k,o:o});
     }
     for(const c of b.containers){
       if(c.kind==='trunk')continue;
       const X=(c.x-c.y)*32,Y=(c.x+c.y)*16;
       if(X<viewX-hw-40||X>viewX+hw+40||Y<viewY-hh-50||Y>viewY+hh+30)continue;
-      const s=visState(c.x,c.y);if(!s)continue;
-      items.push({d:c.x+c.y+0.25,k:'cont',c:c,a:s===1?0.5:1});
+      items.push({d:c.x+c.y+0.25,k:'cont',c:c});
     }
     for(const bd of b.buildings){
+      // 门口地垫/箭头（始终画，即使屋顶盖着也能看到入口）
+      items.push({d:bd.doorX+bd.doorY+1+0.05,k:'mat',bd:bd});
       if(bd.noRoof)continue;
-      let s=visState(bd.x0+(bd.w>>1),bd.y0+(bd.h>>1));
-      if(!s)s=Math.max(visState(bd.x0,bd.y0),visState(bd.x0+bd.w-1,bd.y0),visState(bd.x0,bd.y0+bd.h-1),visState(bd.x0+bd.w-1,bd.y0+bd.h-1));
-      if(!s)continue;
       if(roofHiddenFor(bd))continue;
-      items.push({d:bd.x0+bd.w+bd.y0+bd.h-2+0.8,k:'roof',bd:bd,a:s===1?0.5:1});
+      items.push({d:bd.x0+bd.w+bd.y0+bd.h-2+0.8,k:'roof',bd:bd});
     }
   }
   for(const k in M.built){
     const o=M.built[k];
     const X=(o.tx-o.ty)*32,Y=(o.tx+o.ty)*16;
     if(X<viewX-hw-40||X>viewX+hw+40||Y<viewY-hh-50||Y>viewY+hh+30)continue;
-    const s=visState(o.tx,o.ty);if(!s)continue;
-    items.push({d:o.tx+o.ty+0.2,k:'built',o:o,a:s===1?0.5:1});
+    items.push({d:o.tx+o.ty+0.2,k:'built',o:o});
   }
   for(const z of Z){
     const X=(z.x-z.y)*32,Y=(z.x+z.y)*16;
     if(X<viewX-hw-60||X>viewX+hw+60||Y<viewY-hh-70||Y>viewY+hh+40)continue;
-    if(visState(Math.floor(z.x),Math.floor(z.y))!==2)continue;
-    items.push({d:z.x+z.y,k:'z',z:z,a:1});
+    items.push({d:z.x+z.y,k:'z',z:z});
   }
-  items.push({d:P.x+P.y,k:'p',a:1});
+  items.push({d:P.x+P.y,k:'p'});
   items.sort((a,b)=>a.d-b.d);
   for(const it of items){
-    ctx.globalAlpha=it.a==null?1:it.a;
     if(it.k==='wall')drawWall(it.tx,it.ty,it.t,it.kind);
     else if(it.k==='cont')drawCont(it.c);
     else if(it.k==='roof')drawRoof(it.bd);
+    else if(it.k==='mat')drawDoorMat(it.bd);
     else if(it.k==='tree')drawTree(it.o);
     else if(it.k==='car')drawCar(it.o);
     else if(it.k==='built')drawBuilt(it.o);
     else if(it.k==='z')drawZombie(it.z);
     else if(it.k==='p')drawPlayer();
   }
-  ctx.globalAlpha=1;
 }
 function drawNight(){
   const nf=nightFactor();
